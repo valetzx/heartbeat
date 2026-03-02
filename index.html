@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>多人心率监测</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      min-height: 100vh;
+      color: #fff;
+    }
+    
+    .header {
+      padding: 20px;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+    
+    .title {
+      font-size: 24px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title .status {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: default;
+    }
+    
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(102,126,234,0.4); }
+
+    .btn-success {
+      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+      color: white;
+    }
+
+    .btn-success:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(56,239,125,0.4); }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+      color: white;
+    }
+
+    .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(235,51,73,0.4); }
+
+    .btn-warning {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      color: white;
+    }
+
+    .btn-warning:hover { transform: translateY(-2px); box-shadow: 0 4px 15px rgba(245,87,108,0.4); }
+
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none !important; }
+
+    .btn.connected {
+      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+      color: white;
+    }
+    
+    .status {
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    .status.connected { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: #000; }
+    .status.disconnected { background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%); color: #fff; }
+    .status.syncing { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #fff; animation: statusPulse 2s ease-in-out infinite; }
+
+    @keyframes statusPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(102,126,234,0.4); }
+      50% { box-shadow: 0 0 0 8px rgba(102,126,234,0); }
+    }
+    
+    .view-toggle {
+      display: flex;
+      gap: 5px;
+    }
+    
+    .view-toggle .btn {
+      padding: 8px 15px;
+      font-size: 13px;
+    }
+    
+    .view-toggle .btn.active {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    
+    .main-content {
+      padding: 20px;
+    }
+    
+    .stats-bar {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    
+    .stat-card {
+      background: rgba(255,255,255,0.1);
+      padding: 15px 25px;
+      border-radius: 12px;
+      backdrop-filter: blur(10px);
+      min-width: 140px;
+      text-align: center;
+    }
+
+    .stat-label { font-size: 13px; opacity: 0.8; margin-bottom: 5px; }
+    .stat-value { font-size: 26px; font-weight: 700; }
+    .stat-value small { font-size: 12px; opacity: 0.7; font-weight: 400; }
+    
+    /* Grid View */
+    .grid-view {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 15px;
+    }
+    
+    .heart-card {
+      background: rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      backdrop-filter: blur(10px);
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .heart-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--card-color, #667eea);
+    }
+    
+    .heart-card:hover { transform: translateY(-5px); box-shadow: 0 8px 25px rgba(0,0,0,0.3); }
+
+    .heart-card.self { border: 2px solid #38ef7d; }
+
+    .heart-card.syncing {
+      box-shadow: 0 0 20px rgba(102,126,234,0.4);
+      animation: cardGlow 2s ease-in-out infinite;
+    }
+
+    @keyframes cardGlow {
+      0%, 100% { box-shadow: 0 0 20px rgba(102,126,234,0.4); }
+      50% { box-shadow: 0 0 30px rgba(102,126,234,0.6); }
+    }
+
+    .sync-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-left: 5px;
+      color: #000;
+    }
+
+    .offline-badge {
+      display: inline-block;
+      padding: 3px 8px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-left: 5px;
+      color: rgba(255,255,255,0.7);
+    }
+
+    .heart-card.offline {
+      opacity: 0.5;
+    }
+
+    .heart-card.offline:hover {
+      opacity: 0.7;
+    }
+    
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    
+    .user-avatar {
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 10px;
+      font-size: 20px;
+    }
+    
+    .user-name {
+      font-size: 14px;
+      margin-bottom: 10px;
+      opacity: 0.9;
+    }
+    
+    .heart-rate {
+      font-size: 48px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+    
+    .heart-rate .unit { font-size: 16px; opacity: 0.7; }
+    
+    .heart-icon {
+      font-size: 24px;
+      animation: pulse 1s ease-in-out infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+    
+    .last-update {
+      font-size: 11px;
+      opacity: 0.5;
+      margin-top: 10px;
+    }
+    
+    /* Chart View */
+    .chart-view {
+      background: rgba(255,255,255,0.1);
+      border-radius: 16px;
+      padding: 20px;
+      backdrop-filter: blur(10px);
+    }
+    
+    .chart-container {
+      position: relative;
+      height: 400px;
+    }
+    
+    #chartCanvas {
+      width: 100%;
+      height: 100%;
+    }
+    
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 15px;
+      margin-top: 15px;
+      justify-content: center;
+    }
+    
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    
+    .legend-color {
+      width: 20px;
+      height: 3px;
+      border-radius: 2px;
+    }
+    
+    /* User list for chart */
+    .user-list {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 15px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 20px;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    
+    .user-chip:hover { background: rgba(255,255,255,0.2); }
+    
+    .user-chip.hidden { opacity: 0.4; }
+    
+    .user-chip .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    
+    .user-chip .rate {
+      font-weight: 600;
+    }
+    
+    /* Modal */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.3s;
+    }
+    
+    .modal-overlay.show { opacity: 1; visibility: visible; }
+    
+    .modal {
+      background: #1a1a2e;
+      border-radius: 16px;
+      padding: 30px;
+      max-width: 400px;
+      width: 90%;
+      text-align: center;
+    }
+    
+    .modal h3 { margin-bottom: 20px; }
+    
+    .modal input {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      font-size: 16px;
+      margin-bottom: 20px;
+    }
+    
+    .modal .btn-group {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+    
+    /* No data */
+    .no-data {
+      text-align: center;
+      padding: 60px 20px;
+      opacity: 0.7;
+    }
+    
+    .no-data-icon {
+      font-size: 64px;
+      margin-bottom: 20px;
+    }
+    
+    /* Log panel */
+    .log-panel {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 300px;
+      max-height: 200px;
+      background: rgba(0,0,0,0.8);
+      border-radius: 12px;
+      padding: 15px;
+      font-size: 12px;
+      overflow-y: auto;
+      display: none;
+    }
+    
+    .log-panel.show { display: block; }
+    
+    .log-entry {
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    
+    .log-time { color: #667eea; margin-right: 8px; }
+    .log-error { color: #eb3349; }
+    .log-info { color: #38ef7d; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">
+      ❤️ 多人心率监测
+      <div class="title-status">
+        <span class="status disconnected" id="wsStatus">未连接</span>
+        <span class="status disconnected" id="btStatus">无设备</span>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn btn-primary" id="connectBtBtn" onclick="connectBluetooth()">🔗 连接设备</button>
+      <button class="btn btn-success" id="syncBtn" onclick="toggleSync()">📤 上线</button>
+      <button class="btn btn-warning" onclick="showNameModal()">✏️ 设置昵称</button>
+      <div class="view-toggle">
+        <button class="btn active" id="gridBtn" onclick="setView('grid')">⊞ 格子</button>
+        <button class="btn" id="chartBtn" onclick="setView('chart')">📈 折线</button>
+      </div>
+    </div>
+  </div>
+  
+  <div class="main-content">
+    <div class="stats-bar">
+      <div class="stat-card">
+        <div class="stat-label">👥 在线人数</div>
+        <div class="stat-value" id="onlineCount">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">💓 我的心率</div>
+        <div class="stat-value" id="myRate">-- <small>BPM</small></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">📊 平均心率</div>
+        <div class="stat-value" id="avgRate">-- <small>BPM</small></div>
+      </div>
+    </div>
+    
+    <div id="gridView" class="grid-view"></div>
+    
+    <div id="chartView" class="chart-view" style="display:none;">
+      <div class="chart-container">
+        <canvas id="chartCanvas"></canvas>
+      </div>
+      <div class="chart-legend" id="chartLegend"></div>
+      <div class="user-list" id="userList"></div>
+    </div>
+    
+    <div id="noData" class="no-data">
+      <div class="no-data-icon">💓</div>
+      <p>暂无心率数据</p>
+      <p>连接设备后点击「上线」开始分享</p>
+    </div>
+  </div>
+  
+  <div class="modal-overlay" id="nameModal">
+    <div class="modal">
+      <h3>设置昵称</h3>
+      <input type="text" id="nameInput" placeholder="请输入您的昵称" maxlength="10">
+      <div class="btn-group">
+        <button class="btn btn-primary" onclick="saveName()">保存</button>
+        <button class="btn" onclick="hideNameModal()">取消</button>
+      </div>
+    </div>
+  </div>
+  
+  <div class="log-panel show" id="logPanel">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <span style="font-weight:bold;">📋 日志</span>
+      <button onclick="document.getElementById('logPanel').classList.toggle('show')" style="background:none;border:none;color:#fff;cursor:pointer;">✕</button>
+    </div>
+    <div id="logContent"></div>
+  </div>
+
+  <script>
+    // Configuration
+    const WS_URL = `wss://${location.hostname}/ws`;
+    const MAX_HISTORY = 200;
+    const COLORS = [
+      '#667eea', '#f093fb', '#38ef7d', '#f5576c', '#4facfe',
+      '#00f2fe', '#fa709a', '#fee140', '#30cfd0', '#ff6b6b',
+      '#a8edea', '#fed6e3', '#d299c2', '#fef9d7', '#89f7fe'
+    ];
+    
+    // State
+    let ws = null;
+    let btDevice = null;
+    let btCharacteristic = null;
+    let isSyncing = false;
+    let currentView = 'grid';
+    let userId = localStorage.getItem('heartUserId') || generateId();
+    let userName = localStorage.getItem('heartUserName') || `用户${userId.slice(0,4)}`;
+    let users = new Map(); // userId -> { name, rates: [], lastRate, lastUpdate, color, isSyncing }
+    let myRates = [];
+    let hiddenUsers = new Set();
+    
+    // Generate unique ID
+    function generateId() {
+      return Math.random().toString(36).substr(2, 9);
+    }
+    
+    // Initialize
+    localStorage.setItem('heartUserId', userId);
+    connectWebSocket();
+    
+    // WebSocket Connection
+    function connectWebSocket() {
+      log(`正在连接服务器: ${WS_URL}`, 'info');
+      
+      try {
+        ws = new WebSocket(WS_URL);
+      } catch (err) {
+        log(`连接失败: ${err.message}`, 'error');
+        setTimeout(connectWebSocket, 5000);
+        return;
+      }
+      
+      ws.onopen = () => {
+        log('WebSocket 已连接', 'info');
+        document.getElementById('wsStatus').textContent = '已连接';
+        document.getElementById('wsStatus').className = 'status connected';
+        
+        // Add self to local users map
+        if (!users.has(userId)) {
+          users.set(userId, {
+            name: userName,
+            rates: [...myRates],
+            lastRate: myRates.length > 0 ? myRates[myRates.length - 1] : null,
+            lastUpdate: Date.now(),
+            color: '#38ef7d',
+            isSyncing
+          });
+        }
+        
+        // Send user info
+        const joinMsg = {
+          type: 'join',
+          userId,
+          userName,
+          isSyncing
+        };
+        log(`发送加入消息: ${JSON.stringify(joinMsg)}`, 'info');
+        ws.send(JSON.stringify(joinMsg));
+        
+        // Resume syncing if was syncing
+        if (isSyncing && myRates.length > 0) {
+          ws.send(JSON.stringify({
+            type: 'startSync',
+            userId,
+            userName
+          }));
+          
+          const lastRate = myRates[myRates.length - 1];
+          ws.send(JSON.stringify({
+            type: 'heartRate',
+            userId,
+            userName,
+            rate: lastRate
+          }));
+        }
+        
+        updateUI();
+      };
+      
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleWsMessage(data);
+      };
+      
+      ws.onclose = (event) => {
+        log(`WebSocket 断开 (code: ${event.code})，5秒后重连...`, 'error');
+        document.getElementById('wsStatus').textContent = '已断开';
+        document.getElementById('wsStatus').className = 'status disconnected';
+        setTimeout(connectWebSocket, 5000);
+      };
+      
+      ws.onerror = (err) => {
+        log('WebSocket 错误', 'error');
+      };
+    }
+    
+    function handleWsMessage(data) {
+      switch(data.type) {
+        case 'users':
+          log(`收到用户列表: ${data.users.length} 人`, 'info');
+          
+          // Build color index for new users only
+          let colorIdx = users.size;
+          
+          data.users.forEach(u => {
+            if (!users.has(u.userId)) {
+              // New user - assign color
+              users.set(u.userId, {
+                name: u.userName,
+                rates: [],
+                lastRate: u.rate || null,
+                lastUpdate: Date.now(),
+                color: COLORS[colorIdx % COLORS.length],
+                isSyncing: u.isSyncing || false
+              });
+              colorIdx++;
+              log(`新用户加入: ${u.userName}`, 'info');
+            } else {
+              // Existing user - update data but keep color
+              const user = users.get(u.userId);
+              user.name = u.userName;
+              // Only update isSyncing from server if it's not self
+              if (u.userId !== userId) {
+                user.isSyncing = u.isSyncing || false;
+              }
+              if (u.rate) {
+                user.lastRate = u.rate;
+                user.lastUpdate = Date.now();
+                if (user.rates[user.rates.length - 1] !== u.rate) {
+                  user.rates.push(u.rate);
+                  if (user.rates.length > MAX_HISTORY) {
+                    user.rates.shift();
+                  }
+                }
+              }
+            }
+          });
+          updateUI();
+          break;
+          
+        case 'heartRate':
+          if (data.userId === userId) return;
+          
+          if (!users.has(data.userId)) {
+            users.set(data.userId, {
+              name: data.userName || data.userId,
+              rates: [],
+              lastRate: null,
+              lastUpdate: Date.now(),
+              color: COLORS[users.size % COLORS.length],
+              isSyncing: data.isSyncing || false
+            });
+          }
+          
+          const user = users.get(data.userId);
+          user.name = data.userName || user.name;
+          user.lastRate = data.rate;
+          user.lastUpdate = Date.now();
+          user.isSyncing = data.isSyncing || user.isSyncing;
+          user.rates.push(data.rate);
+          if (user.rates.length > MAX_HISTORY) {
+            user.rates.shift();
+          }
+          updateUI();
+          break;
+          
+        case 'userSync':
+          // User sync status changed
+          if (data.userId === userId) return;
+
+          if (users.has(data.userId)) {
+            users.get(data.userId).isSyncing = data.isSyncing;
+            log(`${data.userName} ${data.isSyncing ? '上线了' : '下线了'}`, 'info');
+          }
+          updateUI();
+          break;
+          
+        case 'userLeave':
+          log(`用户离开: ${data.userId}`, 'info');
+          users.delete(data.userId);
+          updateUI();
+          break;
+      }
+    }
+    
+    // Bluetooth Connection
+    async function connectBluetooth() {
+      const btn = document.getElementById('connectBtBtn');
+      
+      try {
+        btn.disabled = true;
+        btn.textContent = '正在连接...';
+        
+        log('正在搜索蓝牙设备...', 'info');
+        
+        btDevice = await navigator.bluetooth.requestDevice({
+          filters: [{ services: ['heart_rate'] }],
+          optionalServices: ['heart_rate', 'battery_service']
+        });
+        
+        log(`已找到设备: ${btDevice.name}`, 'info');
+        
+        btDevice.addEventListener('gattserverdisconnected', () => {
+          log('蓝牙设备已断开', 'error');
+          document.getElementById('btStatus').textContent = '蓝牙断开';
+          document.getElementById('btStatus').className = 'status disconnected';
+          btn.disabled = false;
+          btn.textContent = '🔗 连接设备';
+        });
+
+        const server = await btDevice.gatt.connect();
+        const service = await server.getPrimaryService('heart_rate');
+        btCharacteristic = await service.getCharacteristic('heart_rate_measurement');
+
+        await btCharacteristic.startNotifications();
+        btCharacteristic.addEventListener('characteristicvaluechanged', handleHeartRate);
+
+        log('心率监测已启动', 'info');
+        document.getElementById('btStatus').textContent = '🔵 已连接';
+        document.getElementById('btStatus').className = 'status connected';
+        btn.textContent = '✓ 已连接';
+
+      } catch (err) {
+        log(`蓝牙错误: ${err.message}`, 'error');
+        btn.disabled = false;
+        btn.textContent = '🔗 连接设备';
+        
+        if (err.name === 'NotFoundError') {
+          alert('未找到支持心率服务的蓝牙设备，请确保设备已开启并靠近电脑');
+        }
+      }
+    }
+    
+    function handleHeartRate(event) {
+      const value = event.target.value;
+      const flags = value.getUint8(0);
+      
+      let rate;
+      if (flags & 0x01) {
+        rate = value.getUint16(1, true);
+      } else {
+        rate = value.getUint8(1);
+      }
+      
+      if (rate > 0 && rate < 300) {
+        processHeartRate(rate);
+      }
+    }
+    
+    function processHeartRate(rate) {
+      myRates.push(rate);
+      if (myRates.length > MAX_HISTORY) {
+        myRates.shift();
+      }
+      
+      document.getElementById('myRate').innerHTML = `${rate} <span class="unit">BPM</span>`;
+      
+      // Update local user data
+      if (!users.has(userId)) {
+        users.set(userId, {
+          name: userName,
+          rates: [...myRates],
+          lastRate: rate,
+          lastUpdate: Date.now(),
+          color: '#38ef7d',
+          isSyncing
+        });
+      } else {
+        const user = users.get(userId);
+        user.rates = [...myRates];
+        user.lastRate = rate;
+        user.lastUpdate = Date.now();
+        user.isSyncing = isSyncing;
+      }
+      
+      // Send to server if syncing
+      if (isSyncing && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          type: 'heartRate',
+          userId,
+          userName,
+          rate,
+          isSyncing: true
+        }));
+      }
+      
+      updateUI();
+    }
+    
+    // Sync Toggle
+    function toggleSync() {
+      const btn = document.getElementById('syncBtn');
+      isSyncing = !isSyncing;
+
+      if (isSyncing) {
+        btn.textContent = '📤 下线';
+        btn.className = 'btn btn-danger';
+        document.getElementById('wsStatus').textContent = '在线中';
+        document.getElementById('wsStatus').className = 'status syncing';
+        log('已上线，开始分享心率', 'info');
+
+        // Notify server
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'startSync',
+            userId,
+            userName
+          }));
+        }
+
+        // Update local user
+        if (users.has(userId)) {
+          users.get(userId).isSyncing = true;
+        }
+      } else {
+        btn.textContent = '📤 上线';
+        btn.className = 'btn btn-success';
+        document.getElementById('wsStatus').textContent = '已连接';
+        document.getElementById('wsStatus').className = 'status connected';
+        log('已下线，停止分享心率', 'info');
+
+        // Notify server
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'stopSync',
+            userId,
+            userName
+          }));
+        }
+
+        // Update local user
+        if (users.has(userId)) {
+          users.get(userId).isSyncing = false;
+        }
+      }
+
+      updateUI();
+    }
+    
+    // View Toggle
+    function setView(view) {
+      currentView = view;
+      document.getElementById('gridBtn').classList.toggle('active', view === 'grid');
+      document.getElementById('chartBtn').classList.toggle('active', view === 'chart');
+      document.getElementById('gridView').style.display = view === 'grid' ? 'grid' : 'none';
+      document.getElementById('chartView').style.display = view === 'chart' ? 'block' : 'none';
+      
+      if (view === 'chart') {
+        setTimeout(drawChart, 100);
+      }
+      
+      updateUI();
+    }
+    
+    // UI Update
+    function updateUI() {
+      const userList = Array.from(users.entries());
+      const hasUsers = userList.length > 0;
+      const hasSyncingUsers = userList.some(([id, u]) => u.isSyncing);
+      const syncingCount = userList.filter(([id, u]) => u.isSyncing).length;
+
+      // Show appropriate message
+      const noDataEl = document.getElementById('noData');
+      if (hasUsers) {
+        noDataEl.style.display = 'none';
+      } else {
+        noDataEl.innerHTML = `
+          <div class="no-data-icon">💓</div>
+          <p>暂无心率数据</p>
+          <p>连接设备后点击「上线」开始分享</p>
+        `;
+        noDataEl.style.display = 'block';
+      }
+
+      document.getElementById('gridView').style.display = currentView === 'grid' && hasUsers ? 'grid' : 'none';
+      document.getElementById('chartView').style.display = currentView === 'chart' ? 'block' : 'none';
+
+      // Update stats
+      document.getElementById('onlineCount').innerHTML = `${syncingCount} <small>/ ${userList.length} 在线</small>`;
+
+      const rates = userList.map(([id, u]) => u.lastRate).filter(r => r);
+      if (rates.length > 0) {
+        const avg = Math.round(rates.reduce((a, b) => a + b, 0) / rates.length);
+        document.getElementById('avgRate').innerHTML = `${avg} <small>BPM</small>`;
+      }
+
+      // Grid view - show all users with online/offline status
+      if (currentView === 'grid') {
+        renderGridView(userList);
+      }
+
+      // Chart view
+      if (currentView === 'chart') {
+        drawChart();
+        renderUserList(userList);
+      }
+    }
+    
+    function renderGridView(userList) {
+      const container = document.getElementById('gridView');
+
+      if (userList.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      // Sort: online first, self first among online, then by lastUpdate
+      userList.sort((a, b) => {
+        // Online users first
+        if (a[1].isSyncing && !b[1].isSyncing) return -1;
+        if (!a[1].isSyncing && b[1].isSyncing) return 1;
+        // Self first among same status
+        if (a[0] === userId) return -1;
+        if (b[0] === userId) return 1;
+        return b[1].lastUpdate - a[1].lastUpdate;
+      });
+
+      container.innerHTML = userList.map(([id, user]) => {
+        const isSelf = id === userId;
+        const isOnline = user.isSyncing;
+        const onlineBadge = isOnline ? '<span class="sync-badge">🟢 在线</span>' : '<span class="offline-badge">⚪ 离线</span>';
+
+        return `
+          <div class="heart-card ${isSelf ? 'self' : ''} ${isOnline ? 'syncing' : 'offline'}" style="--card-color: ${user.color}">
+            <div class="user-avatar">${user.name.charAt(0).toUpperCase()}</div>
+            <div class="user-name">${user.name}${isSelf ? ' (我)' : ''} ${onlineBadge}</div>
+            <div class="heart-rate" style="color: ${user.color}">
+              <span class="heart-icon">❤️</span>
+              ${user.lastRate || '--'}
+              <span class="unit">BPM</span>
+            </div>
+            <div class="last-update">${formatTime(user.lastUpdate)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+    
+    function drawChart() {
+      const canvas = document.getElementById('chartCanvas');
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      canvas.style.width = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      
+      const width = rect.width;
+      const height = rect.height;
+      const padding = { top: 20, right: 20, bottom: 30, left: 50 };
+      const chartWidth = width - padding.left - padding.right;
+      const chartHeight = height - padding.top - padding.bottom;
+      
+      // Clear
+      ctx.clearRect(0, 0, width, height);
+      
+      // Get all rates for Y axis
+      const allRates = [];
+      users.forEach((user, id) => {
+        if (!hiddenUsers.has(id)) {
+          allRates.push(...user.rates);
+        }
+      });
+      
+      if (allRates.length === 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('暂无数据', width / 2, height / 2);
+        return;
+      }
+      
+      const minRate = Math.max(40, Math.min(...allRates) - 10);
+      const maxRate = Math.min(200, Math.max(...allRates) + 10);
+      const rateRange = maxRate - minRate;
+      
+      // Draw grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 1;
+      
+      // Horizontal grid lines
+      for (let i = 0; i <= 5; i++) {
+        const y = padding.top + (chartHeight / 5) * i;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(width - padding.right, y);
+        ctx.stroke();
+        
+        // Y axis labels
+        const rate = Math.round(maxRate - (rateRange / 5) * i);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(rate.toString(), padding.left - 10, y + 4);
+      }
+      
+      // Draw lines
+      const legendContainer = document.getElementById('chartLegend');
+      legendContainer.innerHTML = '';
+      
+      users.forEach((user, id) => {
+        if (hiddenUsers.has(id) || user.rates.length === 0) return;
+        
+        const rates = user.rates;
+        const xStep = chartWidth / (MAX_HISTORY - 1);
+        
+        ctx.strokeStyle = user.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        
+        rates.forEach((rate, i) => {
+          const x = padding.left + xStep * (MAX_HISTORY - rates.length + i);
+          const y = padding.top + chartHeight - ((rate - minRate) / rateRange) * chartHeight;
+          
+          if (i === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        });
+        
+        ctx.stroke();
+        
+        // Legend
+        const legendItem = document.createElement('div');
+        legendItem.className = 'legend-item';
+        legendItem.innerHTML = `
+          <div class="legend-color" style="background: ${user.color}"></div>
+          <span>${user.name}</span>
+        `;
+        legendContainer.appendChild(legendItem);
+      });
+    }
+    
+    function renderUserList(userList) {
+      const container = document.getElementById('userList');
+      
+      container.innerHTML = userList.map(([id, user]) => {
+        const isHidden = hiddenUsers.has(id);
+        const syncIcon = user.isSyncing ? ' 📡' : '';
+        return `
+          <div class="user-chip ${isHidden ? 'hidden' : ''} ${user.isSyncing ? 'syncing' : ''}" onclick="toggleUser('${id}')">
+            <div class="color-dot" style="background: ${user.color}"></div>
+            <span>${user.name}${syncIcon}</span>
+            <span class="rate">${user.lastRate || '--'} BPM</span>
+          </div>
+        `;
+      }).join('');
+    }
+    
+    function toggleUser(userId) {
+      if (hiddenUsers.has(userId)) {
+        hiddenUsers.delete(userId);
+      } else {
+        hiddenUsers.add(userId);
+      }
+      updateUI();
+    }
+    
+    // Name Modal
+    function showNameModal() {
+      document.getElementById('nameInput').value = userName;
+      document.getElementById('nameModal').classList.add('show');
+    }
+    
+    function hideNameModal() {
+      document.getElementById('nameModal').classList.remove('show');
+    }
+    
+    function saveName() {
+      const name = document.getElementById('nameInput').value.trim();
+      if (name) {
+        userName = name;
+        localStorage.setItem('heartUserName', name);
+        
+        if (users.has(userId)) {
+          users.get(userId).name = name;
+        }
+        
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'join',
+            userId,
+            userName
+          }));
+        }
+        
+        updateUI();
+      }
+      hideNameModal();
+    }
+    
+    // Helpers
+    function getRateClass(rate) {
+      if (!rate) return '';
+      if (rate < 60) return 'low';
+      if (rate > 100) return 'high';
+      return 'normal';
+    }
+    
+    function formatTime(timestamp) {
+      if (!timestamp) return '';
+      const diff = Date.now() - timestamp;
+      if (diff < 1000) return '刚刚';
+      if (diff < 60000) return `${Math.floor(diff / 1000)}秒前`;
+      if (diff < 3600000) return `${Math.floor(diff / 60000)}分钟前`;
+      const date = new Date(timestamp);
+      return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+    }
+    
+    function log(message, type = 'info') {
+      console.log(`[${type}] ${message}`);
+      const panel = document.getElementById('logPanel');
+      const content = document.getElementById('logContent');
+      const time = new Date().toLocaleTimeString();
+      
+      const entry = document.createElement('div');
+      entry.className = `log-entry log-${type}`;
+      entry.innerHTML = `<span class="log-time">${time}</span>${message}`;
+      content.appendChild(entry);
+      
+      // Keep only last 50 logs
+      while (content.children.length > 50) {
+        content.removeChild(content.firstChild);
+      }
+      
+      content.scrollTop = content.scrollHeight;
+    }
+    
+    // Window resize
+    window.addEventListener('resize', () => {
+      if (currentView === 'chart') {
+        drawChart();
+      }
+    });
+    
+    // Handle page visibility
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && isSyncing && ws && ws.readyState === WebSocket.OPEN) {
+        // Keep connection alive but reduce updates
+      }
+    });
+  </script>
+</body>
+</html>
